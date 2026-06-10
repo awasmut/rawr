@@ -54,14 +54,64 @@ pub mod tga {
     }
 
     impl TGAImage {
-        pub fn read_tga_file(self, filename: &str) -> Result<(), ()> {
-            // TODO
-            Ok(())
-        }
-
+        //pub fn read_tga_file(self, filename: &str) -> Result<(), ()> {}
         //fn load_rle_data(self)
 
-        fn unload_rle_data(self, out: &mut impl Write) -> Result<(), std::io::Error> {
+        fn unload_rle_data(&self, out: &mut impl Write) -> Result<(), std::io::Error> {
+            const MAX_CHUNK_LENGTH: u8 = 128;
+            let num_pixels: usize = (self.width * self.height) as usize;
+            let mut current_pixel: usize = 0;
+            while current_pixel < num_pixels {
+                let chunk_start = current_pixel * (self.bytes_per_pixel as usize);
+                let mut current_byte = current_pixel * (self.bytes_per_pixel as usize);
+                let mut run_length: u8 = 1;
+                let mut raw = true;
+
+                while current_pixel + (run_length as usize) < num_pixels
+                    && run_length < MAX_CHUNK_LENGTH
+                {
+                    let mut succ_eq = true;
+
+                    let mut i: usize = 0;
+                    while succ_eq && i < self.bytes_per_pixel as usize {
+                        succ_eq = self.data[current_byte + i]
+                            == self.data[current_byte + i + self.bytes_per_pixel as usize];
+
+                        i += 1;
+                    }
+
+                    current_byte += self.bytes_per_pixel as usize;
+                    if run_length == 1 {
+                        raw = !succ_eq;
+                    }
+                    if raw && succ_eq {
+                        run_length -= 1;
+                        break;
+                    }
+                    if !raw && !succ_eq {
+                        break;
+                    }
+                    run_length += 1;
+                }
+                current_pixel += run_length as usize;
+
+                //out.put(raw ? run_length-1 : run_length+127);
+                //if (!out.good()) return false;
+                if raw {
+                    out.write_all(&vec![run_length - 1])?;
+                } else {
+                    out.write_all(&vec![run_length + 127])?;
+                }
+
+                let byte_size = if raw {
+                    (run_length * self.bytes_per_pixel) as usize
+                } else {
+                    self.bytes_per_pixel as usize
+                };
+                out.write_all(&self.data[chunk_start..(chunk_start + byte_size)])?;
+                //out.write(reinterpret_cast<const char *>(data.data()+chunkstart), (raw?run_length*bpp:bpp));
+                //if (!out.good()) return false;
+            }
             Ok(())
         }
 
@@ -104,7 +154,7 @@ pub mod tga {
             if !rle {
                 file.write_all(&self.data)?;
             } else {
-                // TODO
+                self.unload_rle_data(&mut file)?;
             }
 
             file.write_all(&DEVELOPER_AREA_REF)?;
