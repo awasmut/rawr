@@ -1,5 +1,6 @@
 mod tgaimage;
 
+use std::mem;
 use tgaimage::tga::{TGAColor, TGAImage};
 
 const WHITE: TGAColor = TGAColor {
@@ -28,13 +29,15 @@ const YELLOW: TGAColor = TGAColor {
 };
 
 fn line(
-    ax: u32,
-    ay: u32,
-    bx: u32,
-    by: u32,
+    mut ax: i32,
+    mut ay: i32,
+    mut bx: i32,
+    mut by: i32,
     framebuffer: &mut TGAImage,
     color: &TGAColor,
 ) -> Result<(), std::io::Error> {
+    /*
+     * First attempt, the simplest approach [Barycentric coordinates]
     let mut t: f32 = 0.0;
     while t < 1.0 {
         let ax = ax as f32;
@@ -48,6 +51,38 @@ fn line(
         framebuffer.set(x, y, color);
 
         t += 0.02;
+    }
+    */
+    /* Second attempt, sample around x, i.e. t(x) = (x - ax) / (bx - ax)
+    let mut x: u32 = ax as u32;
+    while x <= bx as u32 {
+        let t: f32 = (x - ax) as f32 / (bx - ax) as f32;
+        let y: u32 = ((ay + (by - ay)) as f32 * t) as u32;
+
+        framebuffer.set(x, y, color);
+
+        x += 1;
+    }
+    */
+
+    let steep = (ax - bx).abs() < (ay - by).abs();
+    if steep {
+        mem::swap(&mut ax, &mut ay);
+        mem::swap(&mut bx, &mut by);
+    }
+    if ax > bx {
+        std::mem::swap(&mut ax, &mut bx);
+        std::mem::swap(&mut ay, &mut by);
+    }
+
+    for x in ax..bx + 1 {
+        let t = (x - ax) as f32 / (bx - ax) as f32;
+        let y: i32 = (ay as f32 + (by - ay) as f32 * t) as i32;
+        if steep {
+            framebuffer.set(y as u32, x as u32, color);
+        } else {
+            framebuffer.set(x as u32, y as u32, color);
+        }
     }
 
     Ok(())
@@ -64,23 +99,23 @@ fn main() -> Result<(), std::io::Error> {
         data: vec![0; (width * height * 3) as usize],
     };
 
-    let ax = 7;
-    let ay = 3;
+    let ax: i32 = 7;
+    let ay: i32 = 3;
 
-    let bx = 12;
-    let by = 37;
+    let bx: i32 = 12;
+    let by: i32 = 37;
 
-    let cx = 62;
-    let cy = 53;
+    let cx: i32 = 62;
+    let cy: i32 = 53;
 
     line(ax, ay, bx, by, &mut framebuffer, &BLUE)?;
     line(cx, cy, bx, by, &mut framebuffer, &GREEN)?;
     line(cx, cy, ax, ay, &mut framebuffer, &YELLOW)?;
     line(ax, ay, cx, cy, &mut framebuffer, &RED)?;
 
-    framebuffer.set(ax, ay, &WHITE);
-    framebuffer.set(bx, by, &WHITE);
-    framebuffer.set(cx, cy, &WHITE);
+    framebuffer.set(ax as u32, ay as u32, &WHITE);
+    framebuffer.set(bx as u32, by as u32, &WHITE);
+    framebuffer.set(cx as u32, cy as u32, &WHITE);
 
     framebuffer.write_tga_file("framebuffer.tga", true, true)?;
 
