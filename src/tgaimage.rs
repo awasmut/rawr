@@ -188,6 +188,8 @@ pub mod tga {
         }
 
         pub fn set(&mut self, x: u32, y: u32, color: &TGAColor) {
+            if x >= self.width || y >= self.height {return;}
+            
             let base_index = ((x + y * self.width) * self.bytes_per_pixel as u32) as usize;
             let mut i: usize = 0;
 

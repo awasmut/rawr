@@ -2,10 +2,11 @@ mod tgaimage;
 mod model;
 
 use std::mem;
+use std::path::PathBuf;
+
 use tgaimage::tga::{TGAColor, TGAImage};
-
-use model::model::WavefrontObj;
-
+use model::model::{Error, Vertex, WavefrontObj};
+ 
 const WHITE: TGAColor = TGAColor {
     bgra: [255; 4],
     bytes_per_pixel: 4,
@@ -63,9 +64,16 @@ fn line(
     Ok(())
 }
 
-fn main() -> Result<(), std::io::Error> {
-    let width = 64;
-    let height = 64;
+fn project(v: &Vertex, width: u32, height: u32) -> (u32, u32) {
+    let x = (v.x + 1.0) * ((width/2) as f32);
+    let y = (v.y + 1.0) * ((height/2) as f32);
+
+    (x as u32, y as u32)
+}
+
+fn main() -> Result<(), Error> {
+    let width = 800;
+    let height = 800;
 
     let mut framebuffer = TGAImage {
         bytes_per_pixel: 3,
@@ -74,25 +82,56 @@ fn main() -> Result<(), std::io::Error> {
         data: vec![0; (width * height * 3) as usize],
     };
 
-    let ax: i32 = 7;
-    let ay: i32 = 3;
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("diablo3_pose.obj");
 
-    let bx: i32 = 12;
-    let by: i32 = 37;
 
-    let cx: i32 = 62;
-    let cy: i32 = 53;
+    let mut asset: WavefrontObj = model::model::WavefrontObj::load(&path)?;
 
-    line(ax, ay, bx, by, &mut framebuffer, &BLUE)?;
-    line(cx, cy, bx, by, &mut framebuffer, &GREEN)?;
-    line(cx, cy, ax, ay, &mut framebuffer, &YELLOW)?;
-    line(ax, ay, cx, cy, &mut framebuffer, &RED)?;
 
-    framebuffer.set(ax as u32, ay as u32, &WHITE);
-    framebuffer.set(bx as u32, by as u32, &WHITE);
-    framebuffer.set(cx as u32, cy as u32, &WHITE);
+    let mut i = 0;
+    while i < asset.faces.len() {
+        let face0 = asset.faces[i + 0] as usize;
+        let face1 = asset.faces[i + 1] as usize;
+        let face2 = asset.faces[i + 2] as usize;
 
-    framebuffer.write_tga_file("framebuffer.tga", true, true)?;
+        let a = project(&asset.vertices[face0], width, height);
+        let b = project(&asset.vertices[face1], width, height);
+        let c = project(&asset.vertices[face2], width, height);
 
-    Ok(())    
+        line(
+            a.0 as i32,
+            a.1 as i32,
+            b.0 as i32,
+            b.1 as i32,
+            &mut framebuffer, &RED);
+
+        line(
+            b.0 as i32,
+            b.1 as i32,
+            c.0 as i32,
+            c.1 as i32,
+            &mut framebuffer, &RED);
+        
+        line(
+            c.0 as i32,
+            c.1 as i32, 
+            a.0 as i32,
+            a.1 as i32,
+            &mut framebuffer,
+            &RED);
+
+        i += 3;
+    }
+
+    i = 0;
+    while i < asset.vertices.len() {
+        let v = project(&asset.vertices[i], width, height);
+        framebuffer.set(v.0, v.1, &WHITE);
+        i += 1;
+    }
+
+    framebuffer.write_tga_file("framebuffer.tga", true, true);
+
+    Ok(())
 }
